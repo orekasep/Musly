@@ -54,11 +54,12 @@ class PlaybackControls extends StatelessWidget {
           : Icons.repeat_rounded;
     }
 
-    final themePrimary = Theme.of(context).colorScheme.primary;
-    final effectiveActiveColor = (accentColor == Colors.white ||
-            accentColor.computeLuminance() > 0.85)
-        ? (themePrimary != Colors.white ? themePrimary : const Color(0xFFFA243C))
-        : accentColor;
+    // On NowPlayingScreen, the background is always a dark blurred artwork
+    // gradient. Standard controls (Play/Pause, Prev, Next) use Colors.white.
+    // Active secondary controls (Shuffle, Repeat) must also use Colors.white
+    // (with white pill and indicator dot) so they remain crisp and visible
+    // and never turn dark or muddy from dark album artwork colors.
+    const effectiveActiveColor = Colors.white;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -247,13 +248,13 @@ class _SecondaryControlButton extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isActive
-                    ? activeColor.withValues(alpha: 0.16)
+                    ? Colors.white.withValues(alpha: 0.2)
                     : Colors.transparent,
               ),
               child: Icon(
                 icon,
                 color: isActive
-                    ? activeColor
+                    ? Colors.white
                     : Colors.white.withValues(alpha: 0.45),
                 size: 24,
               ),

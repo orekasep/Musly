@@ -197,6 +197,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver implemen
       debugPrint(
           '[Player] App lifecycle state: $state - saving queue state immediately');
       _saveQueueStateImmediate();
+    } else if (state == AppLifecycleState.resumed) {
+      debugPrint('[Player] App lifecycle state: resumed - refreshing audio session & now playing');
+      if (!kIsWeb && Platform.isIOS) {
+        AudioSession.instance
+            .then((session) => session.setActive(true))
+            .catchError((_) => false);
+      }
+      if (_currentSong != null) {
+        _updateAndroidAuto();
+      }
     }
   }
 
@@ -974,6 +984,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver implemen
 
     _storageService.getShuffleMode().then((saved) {
       _shuffleEnabled = saved;
+      _audioPlayer.setShuffleModeEnabled(saved).catchError((_) {});
       notifyListeners();
     });
 
@@ -1175,6 +1186,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver implemen
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
+      if (!kIsWeb && Platform.isIOS) {
+        await session.setActive(true);
+      }
       debugPrint('[Player] AudioSession configured for music playback');
 
       session.interruptionEventStream.listen((event) async {
@@ -1953,6 +1967,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver implemen
     } catch (e) {
       await _audioPlayer.pause();
     }
+    _isPlaying = false;
+    notifyListeners();
+    _updateAndroidAuto();
   }
 
   Future<void> pauseLocal() async {
@@ -2285,21 +2302,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver implemen
   void toggleShuffle({bool? forceValue}) {
     _shuffleEnabled = forceValue ?? !_shuffleEnabled;
     _shuffleHistory.clear();
-    if (_shuffleEnabled && _queue.length > 1 && _currentSong != null) {
-      final currentSong = _currentSong!;
-      _queue.shuffle();
-      _queue.remove(currentSong);
-      _queue.insert(0, currentSong);
-      _currentIndex = 0;
-      if (_concatenatingSource != null) {
-        _buildAndSetConcatenatingSource(initialIndex: 0).catchError((e) {
-          debugPrint('Error rebuilding concatenating source after shuffle: $e');
-        });
+    _audioPlayer.setShuffleModeEnabled(_shuffleEnabled).then((_) {
+      if (_shuffleEnabled) {
+        return _audioPlayer.shuffle();
       }
-      _saveQueueState();
-    }
+    }).catchError((e) {
+      debugPrint('[Player] Error setting player shuffle mode: $e');
+    });
     _storageService.saveShuffleMode(_shuffleEnabled);
     notifyListeners();
+    _updateAndroidAuto();
     _updateAllServices();
   }
 
@@ -2329,6 +2341,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver implemen
     _storageService.saveRepeatMode(_repeatMode.index);
 
     notifyListeners();
+    _updateAndroidAuto();
     _updateAllServices();
   }
 

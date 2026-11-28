@@ -2,11 +2,41 @@ import Flutter
 import UIKit
 import AVKit
 
-/// Registers the AirPlay button platform view factory.
+/// Registers the AirPlay button platform view factory and method channel.
 /// Call from AppDelegate after GeneratedPluginRegistrant.register().
 func registerAirPlayButtonFactory(with registrar: FlutterPluginRegistrar) {
     let factory = AirPlayButtonFactory(messenger: registrar.messenger())
     registrar.register(factory, withId: "musly/airplay_button")
+    
+    let channel = FlutterMethodChannel(name: "musly/airplay", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+        if call.method == "showPicker" {
+            DispatchQueue.main.async {
+                let routePicker = AVRoutePickerView(frame: CGRect(x: -100, y: -100, width: 1, height: 1))
+                routePicker.prioritizesVideoDevices = false
+                routePicker.isHidden = true
+                let keyWindow = UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .flatMap { $0.windows }
+                    .first(where: { $0.isKeyWindow })
+                keyWindow?.addSubview(routePicker)
+                var triggered = false
+                for subview in routePicker.subviews {
+                    if let button = subview as? UIButton {
+                        button.sendActions(for: .touchUpInside)
+                        triggered = true
+                        break
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    routePicker.removeFromSuperview()
+                }
+                result(triggered)
+            }
+        } else {
+            result(FlutterMethodNotImplemented)
+        }
+    }
 }
 
 // MARK: - Factory
@@ -38,6 +68,7 @@ class AirPlayButtonView: NSObject, FlutterPlatformView {
 
     init(frame: CGRect, args: [String: Any]?) {
         routePickerView = AVRoutePickerView(frame: frame)
+        routePickerView.prioritizesVideoDevices = false
 
         // Tint from Flutter args (passed as 0xAARRGGBB int), default white.
         if let colorValue = args?["tintColor"] as? Int {

@@ -14,6 +14,21 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
     handleAudioSessionActivation: false,
     handleInterruptions: false,
   );
+  static const _defaultSystemActions = {
+    MediaAction.seek,
+    MediaAction.seekForward,
+    MediaAction.seekBackward,
+    MediaAction.play,
+    MediaAction.pause,
+    MediaAction.playPause,
+    MediaAction.stop,
+    MediaAction.skipToNext,
+    MediaAction.skipToPrevious,
+    MediaAction.playFromMediaId,
+    MediaAction.playFromSearch,
+    MediaAction.setShuffleMode,
+    MediaAction.setRepeatMode,
+  };
   static const _pitchChannel = MethodChannel('com.devid.musly/pitch');
 
   static const mediaIdRecent = 'AUTO_RECENT';
@@ -133,11 +148,23 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   StreamSubscription<PlaybackEvent>? _localStateSub;
+  StreamSubscription<bool>? _shuffleModeSub;
+  StreamSubscription<LoopMode>? _loopModeSub;
 
   MuslyAudioHandler() {
     _localStateSub = _player.playbackEventStream.listen((event) {
       if (_remotePlayback) return;
       playbackState.add(_buildPlaybackState(event));
+    });
+
+    _shuffleModeSub = _player.shuffleModeEnabledStream.listen((_) {
+      if (_remotePlayback) return;
+      playbackState.add(_buildPlaybackState(_player.playbackEvent));
+    });
+
+    _loopModeSub = _player.loopModeStream.listen((_) {
+      if (_remotePlayback) return;
+      playbackState.add(_buildPlaybackState(_player.playbackEvent));
     });
 
     if (!kIsWeb && Platform.isAndroid) {
@@ -154,13 +181,31 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> cancelLocalStateMirror() async {
     await _localStateSub?.cancel();
     _localStateSub = null;
+    await _shuffleModeSub?.cancel();
+    _shuffleModeSub = null;
+    await _loopModeSub?.cancel();
+    _loopModeSub = null;
   }
 
   @override
-  Future<void> play() => onPlay?.call() ?? _player.play();
+  Future<void> play() async {
+    debugPrint('[AudioHandler] play() invoked');
+    if (onPlay != null) {
+      await onPlay!();
+    } else {
+      await _player.play();
+    }
+  }
 
   @override
-  Future<void> pause() => onPause?.call() ?? _player.pause();
+  Future<void> pause() async {
+    debugPrint('[AudioHandler] pause() invoked');
+    if (onPause != null) {
+      await onPause!();
+    } else {
+      await _player.pause();
+    }
+  }
 
   @override
   Future<void> stop() async {
@@ -175,10 +220,16 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> skipToNext() => onSkipNext?.call() ?? Future.value();
+  Future<void> skipToNext() async {
+    debugPrint('[AudioHandler] skipToNext() invoked');
+    await (onSkipNext?.call() ?? Future.value());
+  }
 
   @override
-  Future<void> skipToPrevious() => onSkipPrevious?.call() ?? Future.value();
+  Future<void> skipToPrevious() async {
+    debugPrint('[AudioHandler] skipToPrevious() invoked');
+    await (onSkipPrevious?.call() ?? Future.value());
+  }
 
   @override
   Future<void> seek(Duration position) =>
@@ -186,14 +237,20 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> click([MediaButton button = MediaButton.media]) async {
+    debugPrint('[AudioHandler] click($button) invoked');
     switch (button) {
       case MediaButton.next:
         await skipToNext();
       case MediaButton.previous:
         await skipToPrevious();
       case MediaButton.media:
-        await (onTogglePlayPause?.call() ??
-            (_player.playing ? _player.pause() : _player.play()));
+        if (onTogglePlayPause != null) {
+          await onTogglePlayPause!();
+        } else if (_player.playing) {
+          await pause();
+        } else {
+          await play();
+        }
     }
   }
 
@@ -292,15 +349,7 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
           MediaControl.play,
           MediaControl.skipToNext,
         ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-          MediaAction.playFromMediaId,
-          MediaAction.playFromSearch,
-          MediaAction.setShuffleMode,
-          MediaAction.setRepeatMode,
-        },
+        systemActions: _defaultSystemActions,
         androidCompactActionIndices: const [0, 1, 2],
       ),
     );
@@ -380,6 +429,9 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
         duration: duration,
       ),
     );
+    if (!_remotePlayback) {
+      playbackState.add(_buildPlaybackState(_player.playbackEvent));
+    }
   }
 
   void clearNowPlaying() {
@@ -397,15 +449,7 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
           if (playing) MediaControl.pause else MediaControl.play,
           MediaControl.skipToNext,
         ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-          MediaAction.playFromMediaId,
-          MediaAction.playFromSearch,
-          MediaAction.setShuffleMode,
-          MediaAction.setRepeatMode,
-        },
+        systemActions: _defaultSystemActions,
         androidCompactActionIndices: const [0, 1, 2],
         processingState: AudioProcessingState.ready,
         playing: playing,
@@ -423,24 +467,25 @@ class MuslyAudioHandler extends BaseAudioHandler with SeekHandler {
       ProcessingState.completed: AudioProcessingState.completed,
     };
 
+    final playerProcessing = _player.processingState;
+    final AudioProcessingState resolvedState;
+    if (playerProcessing == ProcessingState.idle) {
+      resolvedState = (mediaItem.value != null && mediaItem.value!.id.isNotEmpty)
+          ? AudioProcessingState.ready
+          : AudioProcessingState.idle;
+    } else {
+      resolvedState = processingStateMap[playerProcessing] ?? AudioProcessingState.ready;
+    }
+
     return PlaybackState(
       controls: [
         MediaControl.skipToPrevious,
         if (_player.playing) MediaControl.pause else MediaControl.play,
         MediaControl.skipToNext,
       ],
-      systemActions: const {
-        MediaAction.seek,
-        MediaAction.seekForward,
-        MediaAction.seekBackward,
-        MediaAction.playFromMediaId,
-        MediaAction.playFromSearch,
-        MediaAction.setShuffleMode,
-        MediaAction.setRepeatMode,
-      },
+      systemActions: _defaultSystemActions,
       androidCompactActionIndices: const [0, 1, 2],
-      processingState:
-          processingStateMap[_player.processingState] ?? AudioProcessingState.idle,
+      processingState: resolvedState,
       playing: _player.playing,
       updatePosition: _player.position,
       bufferedPosition: _player.bufferedPosition,

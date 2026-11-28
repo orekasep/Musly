@@ -58,7 +58,7 @@ void main() {
 
       final iconFinder = find.byIcon(Icons.repeat_rounded);
       final iconWidget = tester.widget<Icon>(iconFinder);
-      expect(iconWidget.color, const Color(0xFFFA243C));
+      expect(iconWidget.color, Colors.white);
     });
 
     testWidgets('Phase 3 (single/one): displays repeat_one_rounded icon distinctly',
@@ -87,7 +87,7 @@ void main() {
 
       final iconFinder = find.byIcon(Icons.repeat_one_rounded);
       final iconWidget = tester.widget<Icon>(iconFinder);
-      expect(iconWidget.color, const Color(0xFFFA243C));
+      expect(iconWidget.color, Colors.white);
     });
 
     testWidgets('taps on repeat trigger onRepeatToggle callback',
@@ -139,7 +139,7 @@ void main() {
       expect(find.byIcon(Icons.repeat_rounded), findsOneWidget);
       final iconWidget =
           tester.widget<Icon>(find.byIcon(Icons.repeat_rounded));
-      expect(iconWidget.color, const Color(0xFFFA243C));
+      expect(iconWidget.color, Colors.white);
     });
   });
 }

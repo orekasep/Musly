@@ -1,5 +1,5 @@
-app_identifier("com.dddevid.musly") # The bundle identifier of your app
-apple_id(ENV["APPLE_ID"] || "devid@musly.dev") # Your Apple Developer email
+app_identifier("vn.io.will.musly") # The bundle identifier of your app
+apple_id(ENV["APPLE_ID"] || "") # Your Apple Developer email
 
 itc_team_id(ENV["ITC_TEAM_ID"]) # App Store Connect Team ID (optional)
-team_id(ENV["TEAM_ID"]) # Apple Developer Portal Team ID (optional)
+team_id("KCB6QSXMN9") # Apple Developer Portal Team ID (optional)

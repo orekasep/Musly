@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:volume_controller/volume_controller.dart';
 import '../../providers/player_provider.dart';
@@ -11,6 +15,9 @@ class VolumeSlider extends StatefulWidget {
 }
 
 class _VolumeSliderState extends State<VolumeSlider> {
+  static const EventChannel _iosVolumeChannel =
+      EventChannel('musly/ios_volume');
+  StreamSubscription<dynamic>? _iosVolumeSub;
   bool _isDragging = false;
   double _dragValue = 0.0;
   double _systemVolume = 0.0;
@@ -22,16 +29,31 @@ class _VolumeSliderState extends State<VolumeSlider> {
     VolumeController.instance.getVolume().then((volume) {
       if (mounted) setState(() => _systemVolume = volume);
     });
-    VolumeController.instance.addListener((volume) {
-      if (mounted && !_isDragging) {
-        setState(() => _systemVolume = volume);
-      }
-    });
+    if (!kIsWeb && Platform.isIOS) {
+      // Avoid VolumeController.addListener on iOS because volume_controller calls
+      // AVAudioSession.setCategory(.playback, options: [.mixWithOthers]), which
+      // revokes Now Playing / AirPods remote control ownership.
+      _iosVolumeSub =
+          _iosVolumeChannel.receiveBroadcastStream().listen((event) {
+        if (mounted && !_isDragging && event is num) {
+          setState(() => _systemVolume = event.toDouble());
+        }
+      });
+    } else {
+      VolumeController.instance.addListener((volume) {
+        if (mounted && !_isDragging) {
+          setState(() => _systemVolume = volume);
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
-    VolumeController.instance.removeListener();
+    _iosVolumeSub?.cancel();
+    if (kIsWeb || !Platform.isIOS) {
+      VolumeController.instance.removeListener();
+    }
     super.dispose();
   }
 

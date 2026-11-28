@@ -403,6 +403,10 @@ class _MiniPlayerControls extends StatelessWidget {
     final isApple = ScreenHelper.isApple(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = isDark ? Colors.white : Colors.black;
+    final themePrimary = Theme.of(context).colorScheme.primary;
+    final activeControlColor = isDark
+        ? (themePrimary.computeLuminance() < 0.15 ? Colors.white : themePrimary)
+        : (themePrimary.computeLuminance() > 0.85 ? Colors.black : themePrimary);
 
     return Selector<PlayerProvider, (bool, bool)>(
       selector: (_, p) => (p.isPlaying, p.hasNext),
@@ -445,7 +449,7 @@ class _MiniPlayerControls extends StatelessWidget {
                                       ScreenHelper.miniPlayerIconSize(context),
                                 ),
                                 color: isStarred
-                                    ? Theme.of(context).colorScheme.primary
+                                    ? activeControlColor
                                     : color,
                               );
                             },
@@ -467,7 +471,7 @@ class _MiniPlayerControls extends StatelessWidget {
                                       ScreenHelper.miniPlayerIconSize(context),
                                 ),
                                 color: shuffleEnabled
-                                    ? Theme.of(context).colorScheme.primary
+                                    ? activeControlColor
                                     : color,
                               );
                             },
@@ -513,7 +517,7 @@ class _MiniPlayerControls extends StatelessWidget {
                                     size: ScreenHelper.miniPlayerIconSize(
                                         context)),
                                 color: active
-                                    ? Theme.of(context).colorScheme.primary
+                                    ? activeControlColor
                                     : color,
                               );
                             },

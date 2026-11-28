@@ -90,13 +90,13 @@ class _ActionButton extends StatelessWidget {
         padding: const EdgeInsets.all(8.0),
         decoration: BoxDecoration(
           color: isActive
-              ? activeColor.withValues(alpha: 0.2)
+              ? Colors.white.withValues(alpha: 0.2)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(8.0),
         ),
         child: Icon(
           icon,
-          color: isActive ? activeColor : Colors.white.withValues(alpha: 0.5),
+          color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.5),
           size: 24,
         ),
       ),
