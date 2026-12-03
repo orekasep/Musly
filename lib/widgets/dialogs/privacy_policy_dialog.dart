@@ -54,25 +54,27 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context)!;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final maxDialogHeight = (screenHeight * 0.85).clamp(400.0, 700.0);
 
     return Dialog(
       backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 600),
+        constraints: BoxConstraints(maxWidth: 420, maxHeight: maxDialogHeight),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
                   colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                ),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
                 ),
               ),
               child: Column(
@@ -98,6 +100,7 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -113,7 +116,7 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
             ),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -137,7 +140,7 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
                       title: l10n.privateOpenTitle,
                       description: l10n.privateOpenDescription,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
@@ -209,7 +212,7 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
               child: Column(
                 children: [
                   SizedBox(
@@ -234,7 +237,7 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: _onDecline,
                     style: TextButton.styleFrom(
