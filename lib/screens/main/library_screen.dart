@@ -60,6 +60,9 @@ class _LibraryItem {
   final String subtitle;
   final dynamic data;
   final VoidCallback onTap;
+  final String? creator;
+  final DateTime? addedAt;
+  final DateTime? recentAt;
 
   const _LibraryItem({
     required this.type,
@@ -67,6 +70,9 @@ class _LibraryItem {
     required this.subtitle,
     this.data,
     required this.onTap,
+    this.creator,
+    this.addedAt,
+    this.recentAt,
   });
 }
 
@@ -245,40 +251,42 @@ class _LibraryScreenState extends State<LibraryScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: isDark ? AppTheme.darkSurface : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPadding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(2),
+      isScrollControlled: true,
+      builder: (ctx) => Material(
+        color: isDark ? AppTheme.darkSurface : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black12,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                'Sort by',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  'Sort by',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-            _buildSortOptionTile(ctx, 'Recents', _SortOption.recents),
-            _buildSortOptionTile(
-                ctx, 'Recently added', _SortOption.recentlyAdded),
-            _buildSortOptionTile(ctx, 'Alphabetical', _SortOption.alphabetical),
-            _buildSortOptionTile(ctx, 'Creator', _SortOption.creator),
-          ],
+              _buildSortOptionTile(ctx, 'Recents', _SortOption.recents),
+              _buildSortOptionTile(
+                  ctx, 'Recently added', _SortOption.recentlyAdded),
+              _buildSortOptionTile(ctx, 'Alphabetical', _SortOption.alphabetical),
+              _buildSortOptionTile(ctx, 'Creator', _SortOption.creator),
+            ],
+          ),
         ),
       ),
     );
@@ -301,6 +309,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
           : null,
       onTap: () {
         setState(() => _currentSort = option);
+        if (option == _SortOption.recentlyAdded) {
+          final lib = Provider.of<LibraryProvider>(context, listen: false);
+          if (lib.newestAlbums.isEmpty) {
+            lib.loadNewestAlbums();
+          }
+        }
         Navigator.pop(ctx);
       },
     );
@@ -315,6 +329,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     required AppLocalizations? l10n,
   }) {
     final items = <_LibraryItem>[];
+    final dynamicItems = <_LibraryItem>[];
     final offlineService = OfflineService();
 
     if (_selectedFilter == null || _selectedFilter == 'Playlists') {
@@ -340,15 +355,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
 
     if (_selectedFilter == null || _selectedFilter == 'Playlists') {
-      var playlists = libraryProvider.playlists;
-      playlists = _sortList(playlists, (p) => p.name);
+      final playlists = _sortPlaylists(libraryProvider.playlists);
       for (final p in playlists) {
-        items.add(
+        dynamicItems.add(
           _LibraryItem(
             type: _LibraryItemType.playlist,
             title: p.name,
             subtitle: 'Playlist • ${p.songCount ?? 0} songs',
             data: p,
+            creator: (p.owner != null && p.owner!.trim().isNotEmpty)
+                ? p.owner!
+                : p.name,
+            addedAt: p.created ?? p.changed,
+            recentAt: p.changed ?? p.created,
             onTap: () => _navigate(
               context,
               PlaylistScreen(playlistId: p.id, playlistName: p.name),
@@ -360,17 +379,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if ((_selectedFilter == null && !isYoutube) ||
         _selectedFilter == 'Albums') {
-      var albums = _selectedFilter == 'Albums'
-          ? libraryProvider.cachedAllAlbums
-          : libraryProvider.recentAlbums;
-      albums = _sortList(albums, (a) => a.name);
+      final albums = _selectAndSortAlbums(libraryProvider);
       for (final a in albums) {
-        items.add(
+        dynamicItems.add(
           _LibraryItem(
             type: _LibraryItemType.album,
             title: a.name,
             subtitle: 'Album \u2022 ${a.artist}',
             data: a,
+            creator: (a.artist != null && a.artist!.trim().isNotEmpty)
+                ? a.artist!
+                : a.name,
+            addedAt: a.created,
+            recentAt: a.created,
             onTap: () => _navigate(context, AlbumScreen(albumId: a.id)),
           ),
         );
@@ -379,15 +400,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if ((_selectedFilter == null && !isYoutube) ||
         _selectedFilter == 'Artists') {
-      var artists = libraryProvider.artists;
-      artists = _sortList(artists, (a) => a.name);
+      final artists = _sortArtists(libraryProvider);
       for (final art in artists) {
-        items.add(
+        dynamicItems.add(
           _LibraryItem(
             type: _LibraryItemType.artist,
             title: art.name,
             subtitle: 'Artist',
             data: art,
+            creator: art.name,
             onTap: () => _navigate(
               context,
               ArtistScreen(artistId: art.id, artistName: art.name),
@@ -395,6 +416,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         );
       }
+    }
+
+    if (_selectedFilter == null) {
+      items.addAll(_sortDynamicItems(dynamicItems));
+    } else {
+      items.addAll(dynamicItems);
     }
 
     if (_selectedFilter == null && !isYoutube) {
@@ -426,9 +453,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if (_selectedFilter == 'Downloaded') {
       final downloadedIds = offlineService.getDownloadedSongIds();
-      final downloadedSongs = libraryProvider.cachedAllSongs
-          .where((s) => downloadedIds.contains(s.id))
-          .toList();
+      final downloadedSongs = _sortSongs(
+        libraryProvider.cachedAllSongs
+            .where((s) => downloadedIds.contains(s.id))
+            .toList(),
+        libraryProvider,
+      );
       for (final song in downloadedSongs) {
         items.add(
           _LibraryItem(
@@ -447,8 +477,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
 
     if (_selectedFilter == 'Songs' && !isYoutube) {
-      var allSongs = libraryProvider.cachedAllSongs;
-      allSongs = _sortList(allSongs, (s) => s.title);
+      final allSongs = _sortSongs(libraryProvider.cachedAllSongs, libraryProvider);
       for (final song in allSongs) {
         items.add(
           _LibraryItem(
@@ -1338,19 +1367,240 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  List<T> _sortList<T>(List<T> items, String Function(T) nameSelector) {
-    final list = List<T>.from(items);
-    switch (_currentSort) {
-      case _SortOption.alphabetical:
-        list.sort((a, b) => nameSelector(a)
-            .toLowerCase()
-            .compareTo(nameSelector(b).toLowerCase()));
-        break;
-      case _SortOption.recents:
-      case _SortOption.recentlyAdded:
-      case _SortOption.creator:
-        break;
+  int _compareDatesDesc(DateTime? a, DateTime? b) {
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return b.compareTo(a);
+  }
+
+  List<T> _stableSort<T>(
+    List<T> items,
+    int Function(T a, T b) compare,
+  ) {
+    final indexed = items.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final result = compare(a.value, b.value);
+      return result != 0 ? result : a.key.compareTo(b.key);
+    });
+    return indexed.map((e) => e.value).toList();
+  }
+
+  List<T> _sortByOption<T>(
+    List<T> items, {
+    required String Function(T) titleOf,
+    required String? Function(T) creatorOf,
+    required DateTime? Function(T) addedAtOf,
+    required DateTime? Function(T) recentAtOf,
+  }) {
+    return _stableSort(items, (a, b) {
+      switch (_currentSort) {
+        case _SortOption.alphabetical:
+          return titleOf(a).toLowerCase().compareTo(titleOf(b).toLowerCase());
+        case _SortOption.creator:
+          final ca = creatorOf(a)?.trim();
+          final cb = creatorOf(b)?.trim();
+          final creatorA = (ca != null && ca.isNotEmpty) ? ca : titleOf(a);
+          final creatorB = (cb != null && cb.isNotEmpty) ? cb : titleOf(b);
+          final cmp = creatorA.toLowerCase().compareTo(creatorB.toLowerCase());
+          return cmp != 0
+              ? cmp
+              : titleOf(a).toLowerCase().compareTo(titleOf(b).toLowerCase());
+        case _SortOption.recentlyAdded:
+          return _compareDatesDesc(addedAtOf(a), addedAtOf(b));
+        case _SortOption.recents:
+          return _compareDatesDesc(recentAtOf(a), recentAtOf(b));
+      }
+    });
+  }
+
+  List<Playlist> _sortPlaylists(List<Playlist> playlists) {
+    return _sortByOption<Playlist>(
+      playlists,
+      titleOf: (p) => p.name,
+      creatorOf: (p) => p.owner,
+      addedAtOf: (p) => p.created ?? p.changed,
+      recentAtOf: (p) => p.changed ?? p.created,
+    );
+  }
+
+  List<Album> _selectAndSortAlbums(LibraryProvider libraryProvider) {
+    final recentIds = {
+      for (var i = 0; i < libraryProvider.recentAlbums.length; i++)
+        libraryProvider.recentAlbums[i].id: i,
+    };
+    final newestIds = {
+      for (var i = 0; i < libraryProvider.newestAlbums.length; i++)
+        libraryProvider.newestAlbums[i].id: i,
+    };
+
+    if (_selectedFilter == null) {
+      final List<Album> source;
+      switch (_currentSort) {
+        case _SortOption.recentlyAdded:
+          if (libraryProvider.newestAlbums.isNotEmpty) {
+            source = libraryProvider.newestAlbums;
+          } else if (libraryProvider.cachedAllAlbums.isNotEmpty) {
+            source = _sortByOption<Album>(
+              libraryProvider.cachedAllAlbums,
+              titleOf: (a) => a.name,
+              creatorOf: (a) => a.artist,
+              addedAtOf: (a) => a.created,
+              recentAtOf: (a) => a.created,
+            ).take(20).toList();
+          } else {
+            source = libraryProvider.recentAlbums;
+          }
+          break;
+        case _SortOption.recents:
+          source = libraryProvider.recentAlbums.isNotEmpty
+              ? libraryProvider.recentAlbums
+              : libraryProvider.cachedAllAlbums;
+          break;
+        case _SortOption.alphabetical:
+        case _SortOption.creator:
+          source = libraryProvider.cachedAllAlbums.isNotEmpty
+              ? libraryProvider.cachedAllAlbums
+              : libraryProvider.recentAlbums;
+          break;
+      }
+      if (_currentSort == _SortOption.recents ||
+          _currentSort == _SortOption.recentlyAdded) {
+        return List<Album>.from(source);
+      }
+      return _sortByOption<Album>(
+        source,
+        titleOf: (a) => a.name,
+        creatorOf: (a) => a.artist,
+        addedAtOf: (a) => a.created,
+        recentAtOf: (a) => a.created,
+      );
     }
-    return list;
+
+    final base = libraryProvider.cachedAllAlbums.isNotEmpty
+        ? libraryProvider.cachedAllAlbums
+        : libraryProvider.recentAlbums;
+
+    if (_currentSort == _SortOption.recents) {
+      return _stableSort(base, (a, b) {
+        final idxA = recentIds[a.id];
+        final idxB = recentIds[b.id];
+        if (idxA != null && idxB != null) return idxA.compareTo(idxB);
+        if (idxA != null) return -1;
+        if (idxB != null) return 1;
+        return _compareDatesDesc(a.created, b.created);
+      });
+    }
+
+    if (_currentSort == _SortOption.recentlyAdded) {
+      return _stableSort(base, (a, b) {
+        final dateCmp = _compareDatesDesc(a.created, b.created);
+        if (dateCmp != 0) return dateCmp;
+        final idxA = newestIds[a.id];
+        final idxB = newestIds[b.id];
+        if (idxA != null && idxB != null) return idxA.compareTo(idxB);
+        if (idxA != null) return -1;
+        if (idxB != null) return 1;
+        return 0;
+      });
+    }
+
+    return _sortByOption<Album>(
+      base,
+      titleOf: (a) => a.name,
+      creatorOf: (a) => a.artist,
+      addedAtOf: (a) => a.created,
+      recentAtOf: (a) => a.created,
+    );
+  }
+
+  List<Artist> _sortArtists(LibraryProvider libraryProvider) {
+    final artists = libraryProvider.artists;
+    if (_currentSort == _SortOption.alphabetical ||
+        _currentSort == _SortOption.creator) {
+      return _sortByOption<Artist>(
+        artists,
+        titleOf: (a) => a.name,
+        creatorOf: (a) => a.name,
+        addedAtOf: (_) => null,
+        recentAtOf: (_) => null,
+      );
+    }
+
+    final referenceAlbums = _currentSort == _SortOption.recentlyAdded
+        ? (libraryProvider.newestAlbums.isNotEmpty
+            ? libraryProvider.newestAlbums
+            : _sortByOption<Album>(
+                libraryProvider.cachedAllAlbums,
+                titleOf: (a) => a.name,
+                creatorOf: (a) => a.artist,
+                addedAtOf: (a) => a.created,
+                recentAtOf: (a) => a.created,
+              ))
+        : libraryProvider.recentAlbums;
+
+    if (referenceAlbums.isEmpty) {
+      return List<Artist>.from(artists);
+    }
+
+    final artistIdRank = <String, int>{};
+    final artistNameRank = <String, int>{};
+    for (var i = 0; i < referenceAlbums.length; i++) {
+      final album = referenceAlbums[i];
+      if (album.artistId != null && album.artistId!.isNotEmpty) {
+        artistIdRank.putIfAbsent(album.artistId!, () => i);
+      }
+      final name = album.artist?.trim().toLowerCase();
+      if (name != null && name.isNotEmpty) {
+        artistNameRank.putIfAbsent(name, () => i);
+      }
+    }
+
+    return _stableSort(artists, (a, b) {
+      final rankA = artistIdRank[a.id] ?? artistNameRank[a.name.toLowerCase()];
+      final rankB = artistIdRank[b.id] ?? artistNameRank[b.name.toLowerCase()];
+      if (rankA != null && rankB != null) return rankA.compareTo(rankB);
+      if (rankA != null) return -1;
+      if (rankB != null) return 1;
+      return 0;
+    });
+  }
+
+  List<Song> _sortSongs(List<Song> songs, LibraryProvider libraryProvider) {
+    if (_currentSort == _SortOption.recents) {
+      final recentAlbumRank = {
+        for (var i = 0; i < libraryProvider.recentAlbums.length; i++)
+          libraryProvider.recentAlbums[i].id: i,
+      };
+      return _stableSort(songs, (a, b) {
+        final rankA = a.albumId != null ? recentAlbumRank[a.albumId!] : null;
+        final rankB = b.albumId != null ? recentAlbumRank[b.albumId!] : null;
+        if (rankA != null && rankB != null) return rankA.compareTo(rankB);
+        if (rankA != null) return -1;
+        if (rankB != null) return 1;
+        return _compareDatesDesc(a.created, b.created);
+      });
+    }
+
+    return _sortByOption<Song>(
+      songs,
+      titleOf: (s) => s.title,
+      creatorOf: (s) => s.artist,
+      addedAtOf: (s) => s.created,
+      recentAtOf: (s) => s.created,
+    );
+  }
+
+  List<_LibraryItem> _sortDynamicItems(List<_LibraryItem> items) {
+    if (_currentSort == _SortOption.recents) {
+      return items;
+    }
+    return _sortByOption<_LibraryItem>(
+      items,
+      titleOf: (item) => item.title,
+      creatorOf: (item) => item.creator,
+      addedAtOf: (item) => item.addedAt,
+      recentAtOf: (item) => item.recentAt,
+    );
   }
 }
